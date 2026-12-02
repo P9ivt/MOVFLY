@@ -66,9 +66,41 @@ public class ExternalPlayer extends Plugin {
             pb.redirectErrorStream(true);
             pb.redirectOutput(new File(dir, "log.txt"));
             proc = pb.start();
+            try {
+                Thread.sleep(800);
+                proc.exitValue();   // returns only if the process already exited
+                proc = null;
+                call.reject("crashed");
+                return;
+            } catch (IllegalThreadStateException running) {
+                // still running: good
+            } catch (InterruptedException ignored) {}
             call.resolve();
         } catch (Exception e) {
             call.reject("start_failed");
         }
+    }
+
+    @PluginMethod
+    public void torrentInfo(PluginCall call) {
+        JSObject r = new JSObject();
+        File bin = new File(getContext().getApplicationInfo().nativeLibraryDir, "libtorrserver.so");
+        r.put("exists", bin.exists());
+        r.put("abi", android.os.Build.SUPPORTED_ABIS[0]);
+        String s = "";
+        try {
+            File f = new File(new File(getContext().getFilesDir(), "torrserver"), "log.txt");
+            if (f.exists()) {
+                java.io.FileInputStream in = new java.io.FileInputStream(f);
+                long n = f.length();
+                in.skip(Math.max(0, n - 300));
+                byte[] b = new byte[(int) Math.min(300, n)];
+                int k = in.read(b);
+                in.close();
+                s = new String(b, 0, Math.max(k, 0));
+            }
+        } catch (Exception ignored) {}
+        r.put("log", s);
+        call.resolve(r);
     }
 }
