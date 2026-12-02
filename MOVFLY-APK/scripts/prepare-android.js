@@ -18,16 +18,36 @@ if (!b.includes('useLegacyPackaging')) {
   fs.writeFileSync(g, b);
 }
 console.log('Android project prepared');
-// Optional torrent engine (TorrServer) bundled as a native executable; the build continues if the download fails
+// Optional torrent engine (TorrServer) bundled as a native executable; the build continues if it can't be fetched
+const isElf = b => b.length > 1e6 && b[0] === 0x7f && b[1] === 0x45 && b[2] === 0x4c && b[3] === 0x46;
 (async () => {
-  for (const [abi, asset] of [['arm64-v8a', 'TorrServer-android-arm64'], ['armeabi-v7a', 'TorrServer-android-arm7']]) {
-    try {
-      const r = await fetch('https://github.com/YouROK/TorrServer/releases/latest/download/' + asset);
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const d = 'android/app/src/main/jniLibs/' + abi;
-      fs.mkdirSync(d, { recursive: true });
-      fs.writeFileSync(d + '/libtorrserver.so', Buffer.from(await r.arrayBuffer()));
-      console.log('torrent engine ok:', abi);
-    } catch (e) { console.log('torrent engine skipped:', abi, e.message); }
+  let assets = [];
+  try {
+    const r = await fetch('https://api.github.com/repos/YouROK/TorrServer/releases/latest', { headers: { 'User-Agent': 'movfly-build', Accept: 'application/vnd.github+json' } });
+    const j = await r.json();
+    assets = (j.assets || []).map(a => ({ n: a.name, u: a.browser_download_url }));
+    console.log('release:', j.tag_name, '| assets:', assets.map(a => a.n).join(', '));
+  } catch (e) { console.log('release lookup failed:', e.message); }
+  const targets = [
+    ['arm64-v8a', [/android.*arm64/i, /linux.*arm64/i], 'TorrServer-android-arm64'],
+    ['armeabi-v7a', [/android.*arm7/i, /linux.*arm7/i], 'TorrServer-android-arm7']
+  ];
+  for (const [abi, res, fb] of targets) {
+    const urls = [...res.flatMap(re => assets.filter(a => re.test(a.n)).map(a => a.u)), 'https://github.com/YouROK/TorrServer/releases/latest/download/' + fb];
+    let done = false;
+    for (const url of urls) {
+      try {
+        const r = await fetch(url);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const buf = Buffer.from(await r.arrayBuffer());
+        if (!isElf(buf)) throw new Error('not an ELF binary (' + buf.length + ' bytes)');
+        const d = 'android/app/src/main/jniLibs/' + abi;
+        fs.mkdirSync(d, { recursive: true });
+        fs.writeFileSync(d + '/libtorrserver.so', buf);
+        console.log('torrent engine ok:', abi, buf.length, 'bytes', url);
+        done = true; break;
+      } catch (e) { console.log('torrent engine try failed:', abi, e.message, url); }
+    }
+    if (!done) console.log('torrent engine skipped:', abi);
   }
 })();
