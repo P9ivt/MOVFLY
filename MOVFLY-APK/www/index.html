@@ -352,7 +352,7 @@ function renderSettings(){
   ${[['auto','تشغيل أفضل مصدر تلقائياً'],['ask','دعني أختار المصدر']].map(([v,l])=>`<button class="opt ${S.ask===v?'on':''}" data-set="ask" data-val="${v}"><span class="dot"></span><span>${l}</span></button>`).join('')}
   ${P.map(([k,l])=>`<div class="rw"><span>${l}</span>${seg('pl.'+k,S.pl[k],[['vlc','VLC'],['exo','ExoPlayer']])}</div>`).join('')}
   <p class="mu">VLC يفتح تطبيق VLC الخارجي، وExoPlayer هو المشغل المدمج في MOVFLY.</p></div>
-  <div class="grp glass"><h4>حول</h4><div class="rw"><span>اسم التطبيق</span><b>MOVFLY</b></div><div class="rw"><span>المطور</span><b>TAQI ADEL</b></div><div class="rw"><span>الإصدار</span><b>1.3.0</b></div></div>`;
+  <div class="grp glass"><h4>حول</h4><div class="rw"><span>اسم التطبيق</span><b>MOVFLY</b></div><div class="rw"><span>المطور</span><b>TAQI ADEL</b></div><div class="rw"><span>الإصدار</span><b>1.3.1</b></div></div>`;
 }
 const views={home:renderHome,search:renderSearch,list:renderList,addons:renderAddons,settings:renderSettings};
 const key=()=>view+'/'+(adv||'')+'/'+(rp??'');
@@ -425,17 +425,21 @@ const magnetOf=s=>'magnet:?xt=urn:btih:'+s.infoHash+(s.sources||[]).filter(x=>/^
 const tp=b=>fetch(E+'/torrents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(x=>x.json());
 async function engineUp(){for(let i=0;i<25;i++){try{if((await fetch(E+'/echo')).ok)return 1}catch{}await wait(400)}return 0}
 async function torPlay(s,p){
-  const mg=magnetOf(s);toast('جارٍ تجهيز التورنت…',0);
+  const mg=magnetOf(s);let why='';toast('جارٍ تجهيز التورنت…',0);
   try{
-    try{await NP()?.torrentStart()}catch{}
+    try{await NP()?.torrentStart()}catch(e){why=e?.message||'start'}
     if(!await engineUp())throw 0;
+    why='api';
     let r=await tp({action:'add',link:mg,title:cur?.name||'',save_to_db:false}),i=s.fileIdx!=null?s.fileIdx+1:0;
     for(let k=0;k<40&&!i&&r.hash&&!(r.file_stats||[]).length;k++){await wait(750);r=await tp({action:'get',hash:r.hash})}
     if(!i){const f=(r.file_stats||[]).filter(x=>/\.(mkv|mp4|avi|webm|mov|m4v|ts)$/i.test(x.path)).sort((a,b)=>b.length-a.length)[0];i=f?f.id:1}
     $('#ts').classList.remove('on');
     const url=`${E}/stream/video?link=${r.hash||encodeURIComponent(mg)}&index=${i}&play`;
     p==='vlc'?vlc(url):play(url);
-  }catch{navigator.clipboard?.writeText(mg);toast('تعذر تشغيل التورنت: المحرك غير جاهز. تم نسخ رابط Magnet.')}
+  }catch{
+    navigator.clipboard?.writeText(mg);let d='';
+    try{const i=await NP()?.torrentInfo();if(i)d=` [${why||'no_response'} · ${i.abi} · bin:${i.exists?1:0}] ${(i.log||'').replace(/\s+/g,' ').slice(-120)}`}catch{}
+    toast('تعذر تشغيل التورنت: المحرك غير جاهز. تم نسخ رابط Magnet.'+d,12000)}
 }
 const NP=()=>{const C=window.Capacitor;return C?.isNativePlatform?.()?(NP.p??=C.registerPlugin('ExternalPlayer')):null};
 function vlc(u){
