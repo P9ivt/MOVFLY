@@ -3,6 +3,8 @@ package com.movfly.app;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
+import java.io.File;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -30,6 +32,43 @@ public class ExternalPlayer extends Plugin {
             } catch (Exception x) {
                 call.reject("no_player");
             }
+        }
+    }
+
+    @PluginMethod
+    public void exo(PluginCall call) {
+        String url = call.getString("url");
+        if (url == null) { call.reject("url required"); return; }
+        Intent i = new Intent(getContext(), PlayerActivity.class);
+        i.putExtra("url", url);
+        JSObject h = call.getObject("headers");
+        if (h != null) i.putExtra("headers", h.toString());
+        getActivity().startActivity(i);
+        call.resolve();
+    }
+
+    private static Process proc;
+
+    @PluginMethod
+    public void torrentStart(PluginCall call) {
+        try {
+            if (proc != null) {
+                try { proc.exitValue(); proc = null; }
+                catch (IllegalThreadStateException alive) { call.resolve(); return; }
+            }
+            File bin = new File(getContext().getApplicationInfo().nativeLibraryDir, "libtorrserver.so");
+            if (!bin.exists()) { call.reject("no_engine"); return; }
+            File dir = new File(getContext().getFilesDir(), "torrserver");
+            dir.mkdirs();
+            ProcessBuilder pb = new ProcessBuilder(bin.getAbsolutePath(), "-p", "8090", "-d", dir.getAbsolutePath());
+            pb.directory(dir);
+            pb.environment().put("HOME", dir.getAbsolutePath());
+            pb.redirectErrorStream(true);
+            pb.redirectOutput(new File(dir, "log.txt"));
+            proc = pb.start();
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("start_failed");
         }
     }
 }
