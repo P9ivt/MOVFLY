@@ -135,6 +135,18 @@ h3{margin:22px 4px 10px;font-size:16px}
 .bt{display:flex;gap:10px;flex-wrap:wrap}
 .pg summary{cursor:pointer;color:var(--g1);font-size:13px}
 .pr{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--bd);font-size:13px}
+html{overscroll-behavior-y:contain}
+button,.card,.ad,.stream,.ep{touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.top{transform:translateZ(0)}
+.pg{display:none}.pg.on{display:block;animation:pgin .38s cubic-bezier(.2,.8,.2,1) both}
+@keyframes pgin{from{opacity:0;transform:translateY(16px)}}
+@keyframes fo{to{opacity:0}}@keyframes so{to{transform:translateY(90px);opacity:0}}
+#modal.out{animation:fo .26s forwards}#modal.out .sheet{animation:so .26s cubic-bezier(.4,0,1,1) forwards}
+.pl.out{animation:fo .25s forwards}.sheet{overscroll-behavior:contain}
+.card img{opacity:0;transition:opacity .45s}.card img.l{opacity:1}
+.card:active,.btn:active,.src:active,.stream:active,.ep:active,.op:active,.pill:active,.dock button:active{transform:scale(.95)}
+.tg{font-style:normal;font-size:10px;padding:2px 8px;border-radius:999px;background:var(--gl);border:1px solid var(--bd);color:var(--mu)}
+@media(hover:none){.card:hover,.btn:hover,.src:hover{transform:none;box-shadow:none}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;animation-delay:0s!important;transition:none!important}}
 </style>
 </head>
@@ -161,7 +173,7 @@ h3{margin:22px 4px 10px;font-size:16px}
 <div class="bgf"><i></i><i></i><i></i></div>
 <div id="sp"><img class="lg" alt=""><h1>MOVFLY</h1><p>عالم من الترفيه في مكان واحد</p><small>TAQI ADEL</small></div>
 <header class="top glass"><img class="lg" alt=""><b class="brand">MOV<span>FLY</span></b><label class="sb"><svg class="ic"><use href="#i-search"/></svg><input id="q" placeholder="ابحث عن فيلم أو مسلسل أو قناة…" autocomplete="off"></label></header>
-<main id="app"></main>
+<main id="app"><div class="pg" id="p-home"></div><div class="pg" id="p-search"></div><div class="pg" id="p-list"></div><div class="pg" id="p-addons"></div><div class="pg" id="p-settings"></div></main>
 <nav class="dock glass">
 <button data-go="home" class="on"><svg class="ic"><use href="#i-home"/></svg><span>الرئيسية</span></button>
 <button data-go="search"><svg class="ic"><use href="#i-search"/></svg><span>بحث</span></button>
@@ -211,8 +223,11 @@ const EN={
 'عند الضغط على تشغيل':'When you press Play','تشغيل أفضل مصدر تلقائياً':'Start the best source automatically','دعني أختار المصدر':'Let me choose the source',
 'ملحقات CloudStream':'CloudStream extensions','إضافات ستريميو':'Stremio add-ons','التورنت':'Torrent','البث التلفزيوني المباشر':'Live TV','الملفات التي تم تنزيلها':'Downloaded files',
 'VLC يفتح تطبيق VLC الخارجي، وExoPlayer هو المشغل المدمج في MOVFLY.':'VLC opens the external VLC app; ExoPlayer is MOVFLY’s built-in player.',
-'حول':'About','اسم التطبيق':'App name','المطور':'Developer','الإصدار':'Version'};
-const RX=[[/^الموسم (\d+)$/,'Season $1'],[/^تمت إضافة «(.*)»$/,'Added “$1”'],[/^لا توجد نتائج لـ «(.*)»$/,'No results for “$1”']];
+'حول':'About','اسم التطبيق':'App name','المطور':'Developer','الإصدار':'Version','جارٍ تجهيز التورنت…':'Preparing torrent…','تعذر تشغيل التورنت: المحرك غير جاهز. تم نسخ رابط Magnet.':'Couldn’t start the torrent: the engine isn’t ready. Magnet link copied.','مثبّت':'Installed','تثبيت':'Install','ابحث في الملحقات…':'Search plugins…','لا توجد نتائج':'No results','الملحقات المثبتة':'Installed plugins',
+'لا توجد ملحقات مثبتة بعد. افتح مستودعاً وثبّت ما تريد.':'No plugins installed yet. Open a repository and install what you like.',
+'ملحقات CloudStream تحتاج مضيفاً أصلياً لتشغيل محتواها، وهو غير مفعّل في هذا الإصدار.':'CloudStream plugins need a native host to run their content, which isn’t enabled in this version.',
+'الصق رابط مستودع CloudStream، افتحه ثم ثبّت الملحقات التي تريدها لتظهر في القائمة المنسدلة بالرئيسية.':'Paste a CloudStream repository link, open it, then install the plugins you want; they’ll appear in the Home dropdown.'};
+const RX=[[/^تم تثبيت «(.*)»$/,'Installed “$1”'],[/^تمت إزالة «(.*)»$/,'Removed “$1”'],[/^الموسم (\d+)$/,'Season $1'],[/^تمت إضافة «(.*)»$/,'Added “$1”'],[/^لا توجد نتائج لـ «(.*)»$/,'No results for “$1”']];
 const xl=s=>{for(const[r,v]of RX)if(r.test(s))return s.replace(r,v);return EN[s]??s};
 const t=s=>S.lang==='en'?xl(s):s;
 const TY={movie:'أفلام',series:'مسلسلات',tv:'بث مباشر',channel:'قنوات',anime:'أنمي'};
@@ -227,45 +242,57 @@ function applyS(){
   const h=document.documentElement,[a,b]=ACC[S.acc]||ACC[0];
   h.lang=S.lang;h.dir=S.lang==='ar'?'rtl':'ltr';h.dataset.theme=S.theme;h.style.setProperty('--g1',a);h.style.setProperty('--g2',b);tr(document.body);
 }
-const cache={};let addons=LS.get('mf_addons',[]),csRepos=LS.get('mf_cs',[]),sel=LS.get('mf_sel','all'),adv=null,curS=[],view='home',sTok=0,cur=null;
+const cache={},dirty={home:1},Y={};let addons=LS.get('mf_addons',[]),csRepos=LS.get('mf_cs',[]),csInst=LS.get('mf_csi',[]),sel=LS.get('mf_sel','all'),adv=null,rp=null,csq='',sq='',sRen=null,mOpen=0,mt,curS=[],view='home',sTok=0,cur=null;
 $$('.lg').forEach(i=>i.src=LOGO);$('#fav').href=LOGO;
 
 const get=async u=>{const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json()};
 const empty=(i,t)=>`<div class="empty"><span class="ei">${ic(i)}</span><p>${t}</p></div>`;
-function toast(t){const e=$('#ts');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2800)}
+function toast(t,d=2800){const e=$('#ts');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);if(d)toast.t=setTimeout(()=>e.classList.remove('on'),d)}
 
 /* ---- Stremio addon protocol ---- */
 const can=(a,r,t,id)=>(a.m.resources||[]).some(x=>{if((x.name||x)!==r)return false;const ty=x.types||a.m.types||[],px=x.idPrefixes||a.m.idPrefixes;return(!t||!ty.length||ty.includes(t))&&(!px||!id||px.some(p=>id.startsWith(p)))});
 async function addAddon(u,silent){
   const b=u.trim().replace(/^stremio:\/\//,'https://').replace(/\/manifest\.json.*$/,'').replace(/\/+$/,'');
   if(addons.some(a=>a.b===b))return toast('الإضافة مضافة مسبقاً');
-  try{const m=await get(b+'/manifest.json');addons.push({b,m});LS.set('mf_addons',addons);if(!silent)toast('تمت إضافة «'+m.name+'»')}
+  try{const m=await get(b+'/manifest.json');addons.push({b,m});LS.set('mf_addons',addons);dirty.home=1;if(!silent)toast('تمت إضافة «'+m.name+'»')}
   catch{toast('تعذر تحميل الإضافة. تأكد من الرابط ومن اتصالك بالإنترنت')}
 }
 
+async function loadRepo(x){
+  const j=await get(x),ls=Array.isArray(j)?[j]:await Promise.all((j.pluginLists||[]).map(l=>get(l).catch(()=>[])));
+  const p=ls.flat().filter(o=>o&&o.url).slice(0,800).map(o=>({n:o.name||o.internalName,v:o.version,l:o.language,u:o.url,ic:(o.iconUrl||'').replace('%size%','64'),tt:o.tvTypes||[]}));
+  return{u:x,name:j.name||x.split('/')[2],desc:j.description||'',p};
+}
 async function addRepo(u){
   let x=u.trim().replace(/^cloudstreamrepo:\/\//i,'');if(!/^https?:/i.test(x))x='https://cutt.ly/'+x;
   if(csRepos.some(r=>r.u===x))return toast('الإضافة مضافة مسبقاً');
-  try{const j=await get(x),ls=Array.isArray(j)?[j]:await Promise.all((j.pluginLists||[]).slice(0,3).map(l=>get(l).catch(()=>[])));
-    const p=ls.flat().slice(0,150).map(o=>({n:o.name||o.internalName,v:o.version,l:o.language}));
-    csRepos.push({u:x,name:j.name||x.split('/')[2],desc:j.description,p});LS.set('mf_cs',csRepos);toast('تمت إضافة «'+(j.name||x.split('/')[2])+'»')}
+  try{const r=await loadRepo(x);csRepos.push(r);LS.set('mf_cs',csRepos);toast('تمت إضافة «'+r.name+'»')}
   catch{toast('تعذر تحميل المستودع. تأكد من الرابط')}
+}
+async function refreshRepo(i){try{csRepos[i]=await loadRepo(csRepos[i].u);LS.set('mf_cs',csRepos)}catch{}}
+function togglePlugin(u){
+  const i=csInst.findIndex(x=>x.u===u);
+  if(i>=0){const n=csInst[i].n;csInst.splice(i,1);toast('تمت إزالة «'+n+'»')}
+  else{const p=(csRepos[rp]?.p||csRepos.flatMap(r=>r.p)).find(x=>x.u===u);if(!p)return;csInst.push(p);toast('تم تثبيت «'+p.n+'»')}
+  LS.set('mf_csi',csInst);dirty.home=1;
+  rp!=null?($('#pl').innerHTML=plist(csRepos[rp])):renderAddons();
 }
 
 /* ---- UI builders ---- */
-const cardHTML=(m,i)=>{cache[m.type+m.id]=m;return `<div class="card" style="--i:${Math.min(i,12)}" data-t="${esc(m.type)}" data-id="${esc(m.id)}"><img loading="lazy" src="${esc(m.poster||'')}" alt="" onerror="this.remove()"><b>${esc(m.name)}</b></div>`};
+const cardHTML=(m,i)=>{cache[m.type+m.id]=m;return `<div class="card" style="--i:${Math.min(i,12)}" data-t="${esc(m.type)}" data-id="${esc(m.id)}"><img loading="lazy" decoding="async" src="${esc(m.poster||'')}" alt="" onload="this.classList.add('l')" onerror="this.remove()"><b>${esc(m.name)}</b></div>`};
 const section=(t,ms,g)=>{const s=document.createElement('section');s.innerHTML=`<h2>${esc(t)}</h2><div class="${g?'grid':'row'}">${ms.map(cardHTML).join('')}</div>`;return s};
 function hero(m){const h=$('#hero');if(!h)return;cache[m.type+m.id]=m;h.innerHTML=`<div class="hero" style="--bg:url(${U(m.background||m.poster)})"><div class="hc"><span class="chip">${esc(typeAr[m.type]||m.type)}</span><h1>${esc(m.name)}</h1><p>${esc(m.description||'')}</p><button class="btn" data-t="${esc(m.type)}" data-id="${esc(m.id)}">${ic('play','fi')}تفاصيل وتشغيل</button></div></div>`}
 
 /* ---- Views ---- */
 function renderHome(){
-  const app=$('#app'),list=addons.filter(a=>can(a,'catalog')&&(a.m.catalogs||[]).length);
-  if(!list.length)return app.innerHTML=empty('puzzle','لا توجد كتالوجات بعد. أضف إضافة من تبويب «الإضافات».');
-  if(sel!=='all'&&!list.some(a=>a.b===sel))sel='all';
-  const cu=list.find(a=>a.b===sel),cats=[],lg=a=>`<img src="${esc(a.m.logo||LOGO)}" alt="" onerror="this.src=LOGO">`;
-  (cu?[cu]:list).forEach(a=>a.m.catalogs.forEach(c=>{if(!(c.extra||[]).some(x=>x.isRequired)&&!(c.extraRequired||[]).length)cats.push([a,c])}));
-  app.innerHTML=`<div class="dd"><button class="dt glass" data-dd>${cu?lg(cu)+'<span>'+esc(cu.m.name)+'</span>':ic('puzzle')+'<span>كل الإضافات</span>'}${ic('chevd','cd')}</button><div class="dp"><button class="op ${cu?'':'on'}" data-sel="all">${ic('puzzle')}<span>كل الإضافات</span>${cu?'':ic('check')}</button>${list.map(a=>`<button class="op ${a===cu?'on':''}" data-sel="${esc(a.b)}">${lg(a)}<span>${esc(a.m.name)}</span>${a===cu?ic('check'):''}</button>`).join('')}</div></div><div id="hero"></div><div id="rows"></div>`;
-  if(!cats.length)return $('#rows').innerHTML=empty('puzzle','هذه الإضافة لا تعرض كتالوجات للتصفح. استخدم البحث.');
+  const app=$('#p-home'),list=addons.filter(a=>can(a,'catalog')&&(a.m.catalogs||[]).length);
+  if(!list.length&&!csInst.length)return app.innerHTML=empty('puzzle','لا توجد كتالوجات بعد. أضف إضافة من تبويب «الإضافات».');
+  if(sel!=='all'&&!list.some(a=>a.b===sel)&&!csInst.some(p=>'cs:'+p.u===sel))sel='all';
+  const cu=list.find(a=>a.b===sel),cs=csInst.find(p=>'cs:'+p.u===sel),cats=[],lg=u=>`<img src="${esc(u||LOGO)}" alt="" onerror="this.src=LOGO">`,none=!cu&&!cs;
+  (cu?[cu]:cs?[]:list).forEach(a=>a.m.catalogs.forEach(c=>{if(!(c.extra||[]).some(x=>x.isRequired)&&!(c.extraRequired||[]).length)cats.push([a,c])}));
+  app.innerHTML=`<div class="dd"><button class="dt glass" data-dd>${cu?lg(cu.m.logo)+'<span>'+esc(cu.m.name)+'</span>':cs?lg(cs.ic)+'<span>'+esc(cs.n)+'</span>':ic('puzzle')+'<span>كل الإضافات</span>'}${ic('chevd','cd')}</button><div class="dp"><button class="op ${none?'on':''}" data-sel="all">${ic('puzzle')}<span>كل الإضافات</span>${none?ic('check'):''}</button>${list.map(a=>`<button class="op ${a===cu?'on':''}" data-sel="${esc(a.b)}">${lg(a.m.logo)}<span>${esc(a.m.name)}</span>${a===cu?ic('check'):''}</button>`).join('')}${csInst.map(p=>`<button class="op ${p===cs?'on':''}" data-sel="cs:${esc(p.u)}">${lg(p.ic)}<span>${esc(p.n)}</span><em class="tg">CS</em>${p===cs?ic('check'):''}</button>`).join('')}</div></div><div id="hero"></div><div id="rows"></div>`;
+  if(cs)return $('#rows').innerHTML=empty('cloud','ملحقات CloudStream تحتاج مضيفاً أصلياً لتشغيل محتواها، وهو غير مفعّل في هذا الإصدار.');
+  if(!cats.length)return $('#rows').innerHTML=empty('puzzle',cu?'هذه الإضافة لا تعرض كتالوجات للتصفح. استخدم البحث.':'لا توجد كتالوجات بعد. أضف إضافة من تبويب «الإضافات».');
   let hs=0;
   cats.slice(0,cu?20:10).forEach(async([a,c])=>{
     const w=document.createElement('div');w.innerHTML=`<h2>${esc((c.name||c.id)+' — '+(typeAr[c.type]||c.type))}</h2><div class="row">${'<i class="sk"></i>'.repeat(8)}</div>`;
@@ -277,11 +304,11 @@ function renderHome(){
   });
 }
 async function renderSearch(){
-  const q=$('#q').value.trim(),app=$('#app'),tk=++sTok;
+  const q=$('#q').value.trim(),app=$('#p-search'),tk=++sTok;
   if(q.length<2)return app.innerHTML=empty('search','اكتب اسم فيلم أو مسلسل في شريط البحث');
   const jobs=[];addons.forEach(a=>(a.m.catalogs||[]).forEach(c=>{if((c.extra||[]).some(x=>x.name==='search'))jobs.push([a,c])}));
   if(!jobs.length)return app.innerHTML=empty('puzzle','لا توجد إضافة تدعم البحث. أضف واحدة من تبويب «الإضافات».');
-  app.innerHTML='<div id="rows"></div>';const rows=$('#rows');let found=0;
+  app.innerHTML='<div id="srows"></div>';const rows=$('#srows');let found=0;
   await Promise.all(jobs.map(async([a,c])=>{try{
     const d=await get(`${a.b}/catalog/${c.type}/${enc(c.id)}/search=${encodeURIComponent(q)}.json`);
     if(tk!==sTok||!(d.metas||[]).length)return;found++;
@@ -290,39 +317,65 @@ async function renderSearch(){
 }
 function renderList(){
   const l=LS.get('mf_list',[]);
-  $('#app').innerHTML=`<h2>قائمتي</h2>${l.length?`<div class="grid">${l.map(cardHTML).join('')}</div>`:empty('bookmark','قائمتك فارغة. افتح أي عمل واضغط «أضف إلى قائمتي»')}`;
+  $('#p-list').innerHTML=`<h2>قائمتي</h2>${l.length?`<div class="grid">${l.map(cardHTML).join('')}</div>`:empty('bookmark','قائمتك فارغة. افتح أي عمل واضغط «أضف إلى قائمتي»')}`;
 }
 const addonCard=(a,i)=>`<div class="ad glass"><img src="${esc(a.m.logo||LOGO)}" alt="" onerror="this.src=LOGO"><div><b>${esc(a.m.name)} <small>v${esc(a.m.version||'')}</small></b><small>${esc(a.m.description||'')}</small><div class="chips">${(a.m.resources||[]).map(r=>`<span class="chip">${esc(r.name||r)}</span>`).join('')}</div></div><button class="btn g" data-rm="${i}">${ic('trash')}حذف</button></div>`;
-const repoCard=(r,i)=>`<div class="ad glass"><span class="ei">${ic('cloud')}</span><div><b>${esc(r.name)}</b><small>${esc(r.desc||r.u)}</small><details class="pg"><summary><span>ملحقات</span> (${r.p.length})</summary>${r.p.slice(0,60).map(p=>`<div class="pr"><b>${esc(p.n)}</b><small>${esc([p.v&&'v'+p.v,p.l].filter(Boolean).join(' · '))}</small></div>`).join('')}</details></div><button class="btn g" data-rmr="${i}">${ic('trash')}حذف</button></div>`;
+const repoCard=(r,i)=>`<div class="ad glass" data-repo="${i}" style="cursor:pointer"><span class="ei">${ic('cloud')}</span><div><b>${esc(r.name)}</b><small>${esc(r.desc||r.u)}</small><small><span>${r.p.length}</span> <span>ملحقات</span></small></div><button class="btn g" data-rmr="${i}">${ic('trash')}</button>${ic('chev','chev')}</div>`;
+const plugRow=(p,x)=>`<div class="ad glass"><img loading="lazy" src="${esc(p.ic||LOGO)}" alt="" onerror="this.src=LOGO"><div><b>${esc(p.n)} <small>${p.v?'v'+esc(p.v):''}</small></b><div class="chips">${[p.l,...(p.tt||[]).slice(0,3)].filter(Boolean).map(c=>`<span class="chip">${esc(c)}</span>`).join('')}</div></div>${x}</div>`;
+const plist=r=>r.p.filter(p=>p.u&&(!csq||((p.n||'')+' '+(p.l||'')).toLowerCase().includes(csq))).slice(0,200).map(p=>{const on=csInst.some(x=>x.u===p.u);return plugRow(p,`<button class="btn ${on?'g':''}" data-pi="${esc(p.u)}">${on?ic('check')+'مثبّت':ic('plus')+'تثبيت'}</button>`)}).join('')||'<p class="mu">لا توجد نتائج</p>';
+const backBtn=`<div style="margin:14px 6px 0"><button class="btn g bk" data-back>${ic('chev')}رجوع</button></div>`;
 function renderAddons(){
-  if(adv)return renderSrc(adv);
-  $('#app').innerHTML=`<h2>الإضافات</h2><p class="mu">اختر المصدر ثم أضف إضافاتك الخاصة.</p>${[['stremio','Stremio','playc',addons.length,'إضافات'],['cloudstream','CloudStream','cloud',csRepos.length,'مستودعات']].map(([k,n,i,c,u])=>`<button class="src glass" data-src="${k}"><span class="ei">${ic(i)}</span><div><b>${n}</b><small><span>${c}</span> <span>${u}</span></small></div>${ic('chev','chev')}</button>`).join('')}`;
+  if(adv)return rp!=null?renderRepo(rp):renderSrc(adv);
+  $('#p-addons').innerHTML=`<h2>الإضافات</h2><p class="mu">اختر المصدر ثم أضف إضافاتك الخاصة.</p>${[['stremio','Stremio','playc',addons.length,'إضافات'],['cloudstream','CloudStream','cloud',csRepos.length,'مستودعات']].map(([k,n,i,c,u])=>`<button class="src glass" data-src="${k}"><span class="ei">${ic(i)}</span><div><b>${n}</b><small><span>${c}</span> <span>${u}</span></small></div>${ic('chev','chev')}</button>`).join('')}`;
 }
 function renderSrc(k){
   const st=k==='stremio',l=st?addons:csRepos;
-  $('#app').innerHTML=`<div style="margin:14px 6px 0"><button class="btn g bk" data-back>${ic('chev')}رجوع</button></div><h2>${st?'Stremio':'CloudStream'}</h2>
+  $('#p-addons').innerHTML=`${backBtn}<h2>${st?'Stremio':'CloudStream'}</h2>
   <form class="add glass"><input id="au" placeholder="${st?'https://example.com/manifest.json':'https://…/repo.json  |  cloudstreamrepo://…'}" autocomplete="off"><button class="btn">إضافة</button></form>
-  <p class="mu">${st?'الصق رابط إضافة ستريمو (manifest.json). MOVFLY لا يستضيف أي محتوى، ومصدره الإضافات التي تضيفها بنفسك.':'الصق رابط مستودع CloudStream. تشغيل ملحقاته يحتاج نسخة أندرويد، وهنا يمكنك إضافة المستودعات واستعراض ملحقاتها.'}</p>
-  ${l.length?l.map(st?addonCard:repoCard).join(''):`<p class="mu">${st?'لم تُضف أي إضافات بعد.':'لم تُضف أي مستودعات بعد.'}</p>`}`;
+  <p class="mu">${st?'الصق رابط إضافة ستريمو (manifest.json). MOVFLY لا يستضيف أي محتوى، ومصدره الإضافات التي تضيفها بنفسك.':'الصق رابط مستودع CloudStream، افتحه ثم ثبّت الملحقات التي تريدها لتظهر في القائمة المنسدلة بالرئيسية.'}</p>
+  ${l.length?l.map(st?addonCard:repoCard).join(''):`<p class="mu">${st?'لم تُضف أي إضافات بعد.':'لم تُضف أي مستودعات بعد.'}</p>`}
+  ${st?'':`<h2 style="font-size:16px"><span>الملحقات المثبتة</span> (${csInst.length})</h2>${csInst.length?csInst.map(p=>plugRow(p,`<button class="btn g" data-ri="${esc(p.u)}">${ic('trash')}</button>`)).join(''):'<p class="mu">لا توجد ملحقات مثبتة بعد. افتح مستودعاً وثبّت ما تريد.</p>'}`}`;
+}
+async function renderRepo(i){
+  let r=csRepos[i];if(!r)return renderSrc('cloudstream');
+  if(r.p.some(p=>!p.u)&&!renderRepo.t){renderRepo.t=1;await refreshRepo(i);renderRepo.t=0;r=csRepos[i]}
+  csq='';
+  $('#p-addons').innerHTML=`${backBtn}<h2>${esc(r.name)}</h2><p class="mu">${esc(r.desc)}</p><label class="sb" style="margin:12px 0;padding:0 16px">${ic('search')}<input id="pq" placeholder="ابحث في الملحقات…" autocomplete="off"></label><div id="pl">${plist(r)}</div>`;
 }
 const seg=(path,c,o)=>`<div class="seg">${o.map(([v,l])=>`<button data-set="${path}" data-val="${v}" class="${c===v?'on':''}">${l}</button>`).join('')}</div>`;
 function renderSettings(){
   const P=[['cs','ملحقات CloudStream'],['st','إضافات ستريميو'],['to','التورنت'],['tv','البث التلفزيوني المباشر'],['dl','الملفات التي تم تنزيلها']];
-  $('#app').innerHTML=`<h2>الإعدادات</h2>
+  $('#p-settings').innerHTML=`<h2>الإعدادات</h2>
   <div class="grp glass"><h4>اللغة</h4>${seg('lang',S.lang,[['ar','العربية'],['en','English']])}</div>
   <div class="grp glass"><h4>المظهر</h4><div class="rw"><span>الثيم</span>${seg('theme',S.theme,[['default','الأساسي'],['midnight','Midnight Blue'],['liquid','Liquid Glass']])}</div><div class="rw"><span>لون التمييز</span><div class="sw">${ACC.map((c,i)=>`<i data-acc="${i}" class="${S.acc===i?'on':''}" style="--a:${c[0]};--b:${c[1]}"></i>`).join('')}</div></div></div>
   <div class="grp glass"><h4>المشغل</h4><span class="mu">عند الضغط على تشغيل</span>
   ${[['auto','تشغيل أفضل مصدر تلقائياً'],['ask','دعني أختار المصدر']].map(([v,l])=>`<button class="opt ${S.ask===v?'on':''}" data-set="ask" data-val="${v}"><span class="dot"></span><span>${l}</span></button>`).join('')}
   ${P.map(([k,l])=>`<div class="rw"><span>${l}</span>${seg('pl.'+k,S.pl[k],[['vlc','VLC'],['exo','ExoPlayer']])}</div>`).join('')}
   <p class="mu">VLC يفتح تطبيق VLC الخارجي، وExoPlayer هو المشغل المدمج في MOVFLY.</p></div>
-  <div class="grp glass"><h4>حول</h4><div class="rw"><span>اسم التطبيق</span><b>MOVFLY</b></div><div class="rw"><span>المطور</span><b>TAQI ADEL</b></div><div class="rw"><span>الإصدار</span><b>1.1.0</b></div></div>`;
+  <div class="grp glass"><h4>حول</h4><div class="rw"><span>اسم التطبيق</span><b>MOVFLY</b></div><div class="rw"><span>المطور</span><b>TAQI ADEL</b></div><div class="rw"><span>الإصدار</span><b>1.3.0</b></div></div>`;
 }
 const views={home:renderHome,search:renderSearch,list:renderList,addons:renderAddons,settings:renderSettings};
-function go(v){view=v;if(v!=='search')$('#q').value='';$$('.dock button').forEach(b=>b.classList.toggle('on',b.dataset.go===v));scrollTo({top:0,behavior:'smooth'});views[v]()}
+const key=()=>view+'/'+(adv||'')+'/'+(rp??'');
+function show(){
+  $$('.dock button').forEach(b=>b.classList.toggle('on',b.dataset.go===view));
+  $$('.pg').forEach(p=>p.classList.toggle('on',p.id==='p-'+view));
+  if(view==='search'){$('#q').value=sq;if(sRen!==sq.trim()){sRen=sq.trim();renderSearch()}}
+  else{$('#q').value='';if(view==='home'){if(dirty.home){dirty.home=0;renderHome()}}else views[view]()}
+}
+function route(r){view=r.v;adv=r.adv||null;rp=r.rp??null;show();scrollTo(0,Y[key()]||0)}
+function nav(r){Y[key()]=scrollY;history.pushState(r,'');route(r)}
+function go(v){if(v===view&&!adv&&rp==null)return scrollTo({top:0,behavior:'smooth'});nav({v})}
+function hideModal(){const m=$('#modal');mOpen=0;m.classList.add('out');clearTimeout(mt);mt=setTimeout(()=>{m.classList.remove('on','out');document.body.style.overflow=''},260)}
+function killPlayer(){const p=$('.pl:not(.out)');if(!p)return;p._h&&p._h.destroy();p.classList.add('out');setTimeout(()=>p.remove(),250)}
+addEventListener('popstate',e=>{
+  if($('.pl:not(.out)'))return killPlayer();
+  if(mOpen)return hideModal();
+  route(e.state&&e.state.v?e.state:{v:'home'});
+});
 
 /* ---- Details, episodes, streams ---- */
-function modal(inner,bg){const e=$('#modal');e.innerHTML=`<div class="sheet" style="--bg:url(${U(bg)})"><button class="x" data-x>${ic('close')}</button>${inner}</div>`;e.classList.add('on');document.body.style.overflow='hidden'}
-function closeModal(){$('#modal').classList.remove('on');document.body.style.overflow=''}
+function modal(inner,bg){const e=$('#modal');e.innerHTML=`<div class="sheet" style="--bg:url(${U(bg)})"><button class="x" data-x>${ic('close')}</button>${inner}</div>`;clearTimeout(mt);e.classList.remove('out');if(!mOpen){mOpen=1;history.pushState({L:'m'},'')}e.classList.add('on');document.body.style.overflow='hidden'}
+function closeModal(){if(mOpen)history.back()}
 async function openMeta(type,id){
   const base=cache[type+id]||{id,type,name:''};let m=base;
   modal('<div class="dh"><i class="sk" style="width:140px;flex:none"></i></div>',base.background||base.poster);
@@ -353,21 +406,41 @@ async function streams(type,vid,auto){curS=[];
 }
 function pick(s){
   const p=S.pl[s.infoHash?'to':/^(tv|channel)$/.test(cur?.type)?'tv':'st'];
-  if(s.url)return p==='vlc'?vlc(s.url):play(s.url);
+  if(s.url)return p==='vlc'?vlc(s.url):play(s.url,s.behaviorHints?.proxyHeaders?.request);
   if(s.externalUrl)return open(s.externalUrl,'_blank');
   if(s.ytId)return open('https://www.youtube.com/watch?v='+s.ytId,'_blank');
-  if(s.infoHash){navigator.clipboard?.writeText('magnet:?xt=urn:btih:'+s.infoHash);return toast('رابط تورنت: تم نسخ Magnet لفتحه في مشغل تورنت خارجي')}
+  if(s.infoHash)return torPlay(s,p);
   toast('نوع الرابط غير مدعوم');
 }
-function play(url){
+function play(url,hd){
+  const N=NP();if(N)return N.exo({url,headers:hd||{}}).catch(()=>toast('تعذر تشغيل الرابط في المتصفح. جرّب رابطاً آخر'));
+  history.pushState({L:'p'},'');
   const o=document.createElement('div');o.className='pl';o.innerHTML=`<button class="x" data-x>${ic('close')}</button><video controls autoplay playsinline></video>`;document.body.append(o);
   const v=o.querySelector('video');
   if(/\.m3u8/i.test(url)&&window.Hls&&Hls.isSupported()){const h=new Hls();h.loadSource(url);h.attachMedia(v);o._h=h}else v.src=url;
   v.onerror=()=>toast('تعذر تشغيل الرابط في المتصفح. جرّب رابطاً آخر');
 }
+const E='http://127.0.0.1:8090',wait=ms=>new Promise(r=>setTimeout(r,ms));
+const magnetOf=s=>'magnet:?xt=urn:btih:'+s.infoHash+(s.sources||[]).filter(x=>/^tracker:/.test(x)).map(x=>'&tr='+encodeURIComponent(x.slice(8))).join('');
+const tp=b=>fetch(E+'/torrents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(x=>x.json());
+async function engineUp(){for(let i=0;i<25;i++){try{if((await fetch(E+'/echo')).ok)return 1}catch{}await wait(400)}return 0}
+async function torPlay(s,p){
+  const mg=magnetOf(s);toast('جارٍ تجهيز التورنت…',0);
+  try{
+    try{await NP()?.torrentStart()}catch{}
+    if(!await engineUp())throw 0;
+    let r=await tp({action:'add',link:mg,title:cur?.name||'',save_to_db:false}),i=s.fileIdx!=null?s.fileIdx+1:0;
+    for(let k=0;k<40&&!i&&r.hash&&!(r.file_stats||[]).length;k++){await wait(750);r=await tp({action:'get',hash:r.hash})}
+    if(!i){const f=(r.file_stats||[]).filter(x=>/\.(mkv|mp4|avi|webm|mov|m4v|ts)$/i.test(x.path)).sort((a,b)=>b.length-a.length)[0];i=f?f.id:1}
+    $('#ts').classList.remove('on');
+    const url=`${E}/stream/video?link=${r.hash||encodeURIComponent(mg)}&index=${i}&play`;
+    p==='vlc'?vlc(url):play(url);
+  }catch{navigator.clipboard?.writeText(mg);toast('تعذر تشغيل التورنت: المحرك غير جاهز. تم نسخ رابط Magnet.')}
+}
+const NP=()=>{const C=window.Capacitor;return C?.isNativePlatform?.()?(NP.p??=C.registerPlugin('ExternalPlayer')):null};
 function vlc(u){
-  const C=window.Capacitor;
-  if(C?.isNativePlatform?.())return(vlc.p??=C.registerPlugin('ExternalPlayer')).open({url:u,pkg:'org.videolan.vlc'}).catch(()=>toast('تعذر فتح المشغل الخارجي'));
+  const N=NP();
+  if(N)return N.open({url:u,pkg:'org.videolan.vlc'}).catch(()=>toast('تعذر فتح المشغل الخارجي'));
   const ua=navigator.userAgent,m=u.match(/^(\w+):\/\/(.*)$/);
   if(/Android/i.test(ua)&&m)return location.href=`intent://${m[2]}#Intent;scheme=${m[1]};package=org.videolan.vlc;type=video/*;end`;
   if(/iPhone|iPad/i.test(ua))return location.href='vlc-x-callback://x-callback-url/stream?url='+encodeURIComponent(u);
@@ -388,7 +461,7 @@ function fav(){
 /* ---- Events ---- */
 document.addEventListener('click',e=>{
   const t=e.target;
-  if(t.closest('[data-x]')){const p=t.closest('.pl');if(p){p._h&&p._h.destroy();p.remove()}else closeModal();return}
+  if(t.closest('[data-x]')){history.back();return}
   if(t.id==='modal')return closeModal();
   const dd=$('.dd');if(dd&&!t.closest('.dd'))dd.classList.remove('open');
   if(t.closest('[data-dd]')){dd.classList.toggle('open');return}
@@ -396,22 +469,26 @@ document.addEventListener('click',e=>{
   const d=t.closest('[data-id]');if(d)return openMeta(d.dataset.t,d.dataset.id);
   if(t.closest('[data-fav]'))return fav();
   if(t.closest('[data-play]'))return playBtn();
+  const pi=t.closest('[data-pi],[data-ri]');if(pi)return togglePlugin(pi.dataset.pi||pi.dataset.ri);
+  const rmr=t.closest('[data-rmr]');if(rmr){csRepos.splice(+rmr.dataset.rmr,1);LS.set('mf_cs',csRepos);renderAddons();return}
+  const rpo=t.closest('[data-repo]');if(rpo)return nav({v:'addons',adv:'cloudstream',rp:+rpo.dataset.repo});
   const st=t.closest('[data-set]');if(st){const[a,b]=st.dataset.set.split('.');b?S[a][b]=st.dataset.val:S[a]=st.dataset.val;LS.set('mf_s',S);applyS();renderSettings();return}
   const ac=t.closest('[data-acc]');if(ac){S.acc=+ac.dataset.acc;LS.set('mf_s',S);applyS();renderSettings();return}
-  const sc=t.closest('[data-src]');if(sc){adv=sc.dataset.src;renderAddons();scrollTo({top:0});return}
-  if(t.closest('[data-back]')){adv=null;renderAddons();return}
-  const g=t.closest('[data-go]');if(g){adv=null;go(g.dataset.go);if(g.dataset.go==='search')$('#q').focus();return}
-  const r=t.closest('[data-rm]');if(r){addons.splice(+r.dataset.rm,1);LS.set('mf_addons',addons);renderAddons()}
+  const sc=t.closest('[data-src]');if(sc)return nav({v:'addons',adv:sc.dataset.src});
+  if(t.closest('[data-back]')){history.back();return}
+  const g=t.closest('[data-go]');if(g){go(g.dataset.go);if(g.dataset.go==='search')$('#q').focus();return}
+  const r=t.closest('[data-rm]');if(r){addons.splice(+r.dataset.rm,1);LS.set('mf_addons',addons);dirty.home=1;renderAddons()}
   const rr=t.closest('[data-rmr]');if(rr){csRepos.splice(+rr.dataset.rmr,1);LS.set('mf_cs',csRepos);renderAddons()}
 });
 document.addEventListener('submit',async e=>{e.preventDefault();const i=$('#au');if(i&&i.value.trim()){await (adv==='cloudstream'?addRepo:addAddon)(i.value);renderAddons()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('.pl')?$('.pl [data-x]').click():closeModal()});
-let dt;$('#q').addEventListener('input',e=>{clearTimeout(dt);dt=setTimeout(()=>{e.target.value.trim().length>1?go('search'):view==='search'&&renderSearch()},450)});
+document.addEventListener('input',e=>{if(e.target.id==='pq'){csq=e.target.value.trim().toLowerCase();$('#pl').innerHTML=plist(csRepos[rp])}});
+let dt;$('#q').addEventListener('input',e=>{sq=e.target.value;clearTimeout(dt);dt=setTimeout(()=>{if(sq.trim().length>1){if(view!=='search')nav({v:'search'});else{sRen=sq.trim();renderSearch()}}else if(view==='search'){sRen=sq.trim();renderSearch()}},450)});
 
 (async()=>{
   applyS();let q=0;new MutationObserver(()=>q||(q=requestAnimationFrame(()=>{q=0;tr(document.body)}))).observe(document.body,{childList:true,subtree:true,characterData:true});
   if(!addons.length&&!LS.get('mf_init',0)){LS.set('mf_init',1);await addAddon('https://v3-cinemeta.strem.io',1)}
-  go('home');
+  history.replaceState({v:'home'},'');route({v:'home'});
 })();
 </script>
 </body>
